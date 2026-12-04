@@ -1,6 +1,7 @@
 import { Client, GatewayIntentBits as I, Events, ActivityType, ChannelType, PermissionFlagsBits as P, SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { Database } from 'bun:sqlite';
 import { createSnowyAI } from './ai.js';
+import { postPayments,paymentResult } from './payments.js';
 const e=process.env;
 for(const k of ['DISCORD_TOKEN','GUILD_ID','FOUNDER_ROLE_ID']) if(!e[k]) throw Error('Missing '+k);
 const owners=new Set((e.OWNER_IDS||'').split(',').map(x=>x.trim()));
@@ -41,7 +42,7 @@ const commands=[
  cmd('ticket-panel','Post a public ticket panel'),
  cmd('ticket-close','Close current ticket'),
  str(str(str(str(str(str(cmd('embed','Create a Components V2 message'),'body','Message body',true,3500),'title','Optional title',false,200),'button','Button label',false,80),'link','Button URL',false,500),'image','Image URL',false,500),'footer','Footer',false,200),
- cmd('payment','Post payment link'),
+ cmd('payment','Generate one-month checkout links').addIntegerOption(o=>o.setName('months').setDescription('Number of separate monthly invoices').setMinValue(1).setMaxValue(12)),
  cmd('ping','Check latency')
 ];
 function count(){const g=client.guilds.cache.get(e.GUILD_ID);if(g)client.user.setActivity(g.memberCount+' members in Snowy',{type:ActivityType.Watching});}
@@ -140,7 +141,7 @@ async function executeCommand(i,reply){
  if(n==='ticket-close'){if(!get('ticket',i.channelId))return reply('Not a ticket.');await reply('Closing ticket.');await i.channel.delete();del('ticket',i.channelId);return;}
  if(n==='purge'){const removed=await i.channel.bulkDelete(o.getInteger('amount'),true);return reply('Deleted '+removed.size+' messages.');}
  if(n==='unban'){await i.guild.members.unban(s('id'));return reply('Unbanned.');}
- if(n==='payment'){await i.channel.send(card('Payment link',{buttons:[button('Pay',null,e.PAY_URL||'https://example.com')]}));return reply('Payment link posted.');}
+ if(n==='payment'){return reply(paymentResult(await postPayments(i.channel,o.getInteger('months')??1,{e,card,button})));}
  const u=o.getUser('user');if(!u)return reply('Unknown command or missing target.');const m=await i.guild.members.fetch(u.id).catch(()=>null);
  if(!m||m.id===i.guild.ownerId||m.id===client.user.id||m.id===i.user.id)return reply('Invalid target.');
  const actor=await i.guild.members.fetch(i.user.id);
@@ -154,7 +155,7 @@ async function executeCommand(i,reply){
  return reply('Moderation action completed.');
 }
 const prefixUsage={
- help:'',ping:'',ban:'@user [reason]',kick:'@user [reason]',timeout:'@user minutes [reason]',untimeout:'@user',unban:'user_id',purge:'amount',autoresponder:'trigger | response','autoresponder-remove':'trigger','autoresponder-list':'',sticky:'body',unsticky:'','ticket-panel':'','ticket-close':'',embed:'body [| title | button | link | image | footer]',payment:''
+ help:'',ping:'',ban:'@user [reason]',kick:'@user [reason]',timeout:'@user minutes [reason]',untimeout:'@user',unban:'user_id',purge:'amount',autoresponder:'trigger | response','autoresponder-remove':'trigger','autoresponder-list':'',sticky:'body',unsticky:'','ticket-panel':'','ticket-close':'',embed:'body [| title | button | link | image | footer]',payment:'[months]'
 };
 async function prefixCommand(m){
  const match=m.content.match(/^!([a-z-]+)(?:\s+([\s\S]*))?$/i);
@@ -175,6 +176,9 @@ async function prefixCommand(m){
    if(!t||Number(t[1])<1||Number(t[1])>40320){await usage();return true;}
    numbers.minutes=Number(t[1]);strings.reason=t[2]||null;
   }
+ }else if(n==='payment'){
+  if(raw&&(!/^\d+$/.test(raw)||Number(raw)<1||Number(raw)>12)){await usage();return true;}
+  numbers.months=raw?Number(raw):1;
  }else if(n==='purge'){
   if(!/^\d+$/.test(raw)||Number(raw)<1||Number(raw)>100){await usage();return true;}
   numbers.amount=Number(raw);
