@@ -41,6 +41,7 @@ const commands=[
  cmd('ticket-panel','Post a public ticket panel'),
  cmd('ticket-close','Close current ticket'),
  str(str(str(str(str(str(cmd('embed','Create a Components V2 message'),'body','Message body',true,3500),'title','Optional title',false,200),'button','Button label',false,80),'link','Button URL',false,500),'image','Image URL',false,500),'footer','Footer',false,200),
+ cmd('payment','Post payment link'),
  cmd('ping','Check latency')
 ];
 function count(){const g=client.guilds.cache.get(e.GUILD_ID);if(g)client.user.setActivity(g.memberCount+' members in Snowy',{type:ActivityType.Watching});}
@@ -107,6 +108,7 @@ client.on(Events.MessageCreate,async m=>{
   });
   if(match)return;
  }
+ if(await prefixCommand(m))return;
  if(m.mentions.users.has(client.user.id)){
  await ai.mention(m);
  }else{const r=get('auto',m.content.trim().toLowerCase());if(r)await m.reply(card(r));}
@@ -115,6 +117,86 @@ client.on(Events.MessageCreate,async m=>{
  try{if(s.last)await m.channel.messages.delete(s.last).catch(()=>{});const sent=await m.channel.send(card(s.body));put('sticky',m.channelId,{body:s.body,last:sent.id});}finally{busy.delete(m.channelId);}
  }catch(err){console.error(err);}
 });
+async function executeCommand(i,reply){
+ const o=i.options,s=n=>o.getString(n),n=i.commandName;
+ const required={ban:P.BanMembers,unban:P.BanMembers,kick:P.KickMembers,timeout:P.ModerateMembers,untimeout:P.ModerateMembers,purge:P.ManageMessages,'ticket-close':P.ManageChannels,'ticket-panel':P.ManageChannels};
+ if(required[n]&&!i.channel.permissionsFor(await i.guild.members.fetch(i.user.id))?.has(required[n]))return reply('Missing permission.');
+ if(n==='help')return reply(commands.map(c=>'!'+c.name+' /'+c.name+' — '+c.description).join('\n'),{title:'Snowy commands'});
+ if(n==='ping')return reply('Gateway: '+client.ws.ping+' ms');
+ if(n==='embed'){
+  if(Boolean(s('button'))!==Boolean(s('link')))return reply('Provide both button label and URL.');
+  await i.channel.send(card(s('body'),{title:s('title'),footer:s('footer'),image:s('image'),buttons:s('link')?[button(s('button'),null,s('link'))]:[]}));return reply('Message published.');
+ }
+ if(n==='autoresponder'){put('auto',s('trigger').trim().toLowerCase(),s('response'));return reply('Autoresponder saved.');}
+ if(n==='autoresponder-remove'){del('auto',s('trigger').trim().toLowerCase());return reply('Removed.');}
+ if(n==='autoresponder-list')return reply(all('auto').map(r=>r.key).join('\n').slice(0,3500)||'No autoresponders.');
+ if(n==='sticky'||n==='unsticky'){
+  const old=get('sticky',i.channelId);if(old?.last)await i.channel.messages.delete(old.last).catch(()=>{});
+  del('sticky',i.channelId);
+  if(n==='sticky'){const msg=await i.channel.send(card(s('body')));put('sticky',i.channelId,{body:s('body'),last:msg.id});}
+  return reply(n==='sticky'?'Sticky saved.':'Sticky removed.');
+ }
+ if(n==='ticket-panel'){await i.channel.send(card('Need help? Open a private ticket.',{title:'Snowy Support',buttons:[button('Open ticket','ticket-open')]}));return reply('Panel posted.');}
+ if(n==='ticket-close'){if(!get('ticket',i.channelId))return reply('Not a ticket.');await reply('Closing ticket.');await i.channel.delete();del('ticket',i.channelId);return;}
+ if(n==='purge'){const removed=await i.channel.bulkDelete(o.getInteger('amount'),true);return reply('Deleted '+removed.size+' messages.');}
+ if(n==='unban'){await i.guild.members.unban(s('id'));return reply('Unbanned.');}
+ if(n==='payment'){await i.channel.send(card('Payment link',{buttons:[button('Pay',null,e.PAY_URL||'https://example.com')]}));return reply('Payment link posted.');}
+ const u=o.getUser('user');if(!u)return reply('Unknown command or missing target.');const m=await i.guild.members.fetch(u.id).catch(()=>null);
+ if(!m||m.id===i.guild.ownerId||m.id===client.user.id||m.id===i.user.id)return reply('Invalid target.');
+ const actor=await i.guild.members.fetch(i.user.id);
+ if(actor.id!==i.guild.ownerId&&actor.roles.highest.comparePositionTo(m.roles.highest)<=0)return reply('Target role is too high.');
+ const reason=s('reason')||'Snowy moderation by '+i.user.id;
+ if(n==='ban')await m.ban({reason});
+ else if(n==='kick')await m.kick(reason);
+ else if(n==='timeout')await m.timeout(o.getInteger('minutes')*60000,reason);
+ else if(n==='untimeout')await m.timeout(null,reason);
+ else return reply('Unknown command.');
+ return reply('Moderation action completed.');
+}
+const prefixUsage={
+ help:'',ping:'',ban:'@user [reason]',kick:'@user [reason]',timeout:'@user minutes [reason]',untimeout:'@user',unban:'user_id',purge:'amount',autoresponder:'trigger | response','autoresponder-remove':'trigger','autoresponder-list':'',sticky:'body',unsticky:'','ticket-panel':'','ticket-close':'',embed:'body [| title | button | link | image | footer]',payment:''
+};
+async function prefixCommand(m){
+ const match=m.content.match(/^!([a-z-]+)(?:\s+([\s\S]*))?$/i);
+ if(!match)return false;
+ const n=match[1].toLowerCase(),raw=(match[2]||'').trim();
+ if(!Object.hasOwn(prefixUsage,n))return false;
+ if(!founder(m.member)){await m.reply(card('Founder role required.'));return true;}
+ const reply=(body,opts={})=>m.reply(card(body,opts));
+ const usage=()=>reply('Usage: !'+n+' '+prefixUsage[n]);
+ const strings={},numbers={},users={};
+ if(['ban','kick','timeout','untimeout','unban'].includes(n)){
+  const parts=raw.match(/^(?:<@!?(\d{17,20})>|(\d{17,20}))(?:\s+([\s\S]*))?$/);
+  if(!parts){await usage();return true;}
+  const id=parts[1]||parts[2],rest=parts[3]||'';
+  users.user={id};strings.id=id;strings.reason=rest||null;
+  if(n==='timeout'){
+   const t=rest.match(/^(\d+)(?:\s+([\s\S]*))?$/);
+   if(!t||Number(t[1])<1||Number(t[1])>40320){await usage();return true;}
+   numbers.minutes=Number(t[1]);strings.reason=t[2]||null;
+  }
+ }else if(n==='purge'){
+  if(!/^\d+$/.test(raw)||Number(raw)<1||Number(raw)>100){await usage();return true;}
+  numbers.amount=Number(raw);
+ }else if(n==='autoresponder'){
+  const pos=raw.indexOf('|');
+  if(pos<1||!raw.slice(pos+1).trim()){await usage();return true;}
+  strings.trigger=raw.slice(0,pos).trim();strings.response=raw.slice(pos+1).trim();
+ }else if(n==='autoresponder-remove'||n==='sticky'){
+  if(!raw){await usage();return true;}
+  strings[n==='sticky'?'body':'trigger']=raw;
+ }else if(n==='embed'){
+  const parts=raw.split('|').map(s=>s.trim());
+  if(!parts[0]||parts.length>6){await usage();return true;}
+  ['body','title','button','link','image','footer'].forEach((k,j)=>strings[k]=parts[j]||null);
+ }
+ if(Object.values(strings).some(s=>s&&s.length>3500)){await reply('Input is too long.');return true;}
+ if(n==='help'){await reply(Object.entries(prefixUsage).map(([k,v])=>'!'+k+(v?' '+v:'')).join('\n'),{title:'Snowy prefix commands'});return true;}
+ try{await executeCommand({guild:m.guild,channel:m.channel,channelId:m.channelId,user:m.author,commandName:n,options:{getString:k=>strings[k]??null,getInteger:k=>numbers[k]??null,getUser:k=>users[k]??null}},reply);}
+ catch(err){console.error(err);await reply('Action failed. Check permissions, input and bot logs.').catch(()=>{});}
+ return true;
+}
+
 const locks=new Set();
 client.on(Events.InteractionCreate,async i=>{
  if(i.guildId!==e.GUILD_ID)return;
@@ -142,37 +224,7 @@ client.on(Events.InteractionCreate,async i=>{
  if(!i.isChatInputCommand())return;
  if(!founder(i.member))return i.reply(card('Founder role required.',{privateReply:true}));
  await i.deferReply({flags:MessageFlags.Ephemeral});
- const o=i.options,s=n=>o.getString(n),n=i.commandName;
- if(n==='help')return reply(commands.map(c=>'/'+c.name+' — '+c.description).join('\n'),{title:'Snowy commands'});
- if(n==='ping')return reply('Gateway: '+client.ws.ping+' ms');
- if(n==='embed'){
-  if(Boolean(s('button'))!==Boolean(s('link')))return reply('Provide both button label and URL.');
-  await i.channel.send(card(s('body'),{title:s('title'),footer:s('footer'),image:s('image'),buttons:s('link')?[button(s('button'),null,s('link'))]:[]}));return reply('Message published.');
- }
- if(n==='autoresponder'){put('auto',s('trigger').trim().toLowerCase(),s('response'));return reply('Autoresponder saved.');}
- if(n==='autoresponder-remove'){del('auto',s('trigger').trim().toLowerCase());return reply('Removed.');}
- if(n==='autoresponder-list')return reply(all('auto').map(r=>r.key).join('\n').slice(0,3500)||'No autoresponders.');
- if(n==='sticky'||n==='unsticky'){
-  const old=get('sticky',i.channelId);if(old?.last)await i.channel.messages.delete(old.last).catch(()=>{});
-  del('sticky',i.channelId);
-  if(n==='sticky'){const msg=await i.channel.send(card(s('body')));put('sticky',i.channelId,{body:s('body'),last:msg.id});}
-  return reply(n==='sticky'?'Sticky saved.':'Sticky removed.');
- }
- if(n==='ticket-panel'){await i.channel.send(card('Need help? Open a private ticket.',{title:'Snowy Support',buttons:[button('Open ticket','ticket-open')]}));return reply('Panel posted.');}
- if(n==='ticket-close'){if(!get('ticket',i.channelId))return reply('Not a ticket.');await reply('Closing ticket.');await i.channel.delete();del('ticket',i.channelId);return;}
- if(n==='purge'){const removed=await i.channel.bulkDelete(o.getInteger('amount'),true);return reply('Deleted '+removed.size+' messages.');}
- if(n==='unban'){await i.guild.members.unban(s('id'));return reply('Unbanned.');}
- const u=o.getUser('user');const m=await i.guild.members.fetch(u.id).catch(()=>null);
- if(!m||m.id===i.guild.ownerId||m.id===client.user.id||m.id===i.user.id)return reply('Invalid target.');
- const actor=await i.guild.members.fetch(i.user.id);
- if(actor.id!==i.guild.ownerId&&actor.roles.highest.comparePositionTo(m.roles.highest)<=0)return reply('Target role is too high.');
- const reason=s('reason')||'Snowy moderation by '+i.user.id;
- if(n==='ban')await m.ban({reason});
- else if(n==='kick')await m.kick(reason);
- else if(n==='timeout')await m.timeout(o.getInteger('minutes')*60000,reason);
- else if(n==='untimeout')await m.timeout(null,reason);
- else return reply('Unknown command.');
- return reply('Moderation action completed.');
+ return await executeCommand(i,reply);
  }catch(err){console.error(err);const payload=card('Action failed. Check permissions, input and bot logs.',{privateReply:true});if(i.deferred||i.replied)await i.editReply(payload).catch(()=>{});else await i.reply(payload).catch(()=>{});}
 });
 client.on(Events.Error,console.error);
