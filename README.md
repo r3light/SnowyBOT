@@ -47,4 +47,4 @@ Founder-only prefix commands use !. Run !help for syntax. Examples: !ban @user r
 
 ## Payments
 
-Set INKPAY_API_KEY in .env. !payment 3 or /payment months:3 generates one $15 invoice for three months. Default is one month; maximum is 12. AI payment requests require confirmation. No payment is collected by the bot itself.
+Set INKPAY_API_KEY in .env. !payment 3 or /payment months:3 generates one $15 invoice for three months. Default is one month; maximum is 120 months. Discounts apply to the full invoice: 1–4 months 0%, 5–9 months 20%, 10–23 months 25%, 24–120 months 30%. AI payment requests require confirmation. No payment is collected by the bot itself.
