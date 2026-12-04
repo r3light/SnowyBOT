@@ -40,3 +40,7 @@ The sticky displays a server-wide total of successfully posted vouches, persiste
 ## Snowy AI
 
 Set GROQ_API_KEY in .env. Model: openai/gpt-oss-120b. Mention Snow with a question or action request. Only founder-role members can invoke Groq. Normal members receive a greeting. The current prompt and up to six recent chat turns from that founder in that channel are sent to Groq; history is bounded and kept in RAM. Do not submit secrets or sensitive information. Actions require confirmation within 60 seconds by the same founder, in the same channel, with role and permission rechecks. Supported actions: ban, kick, timeout, untimeout, unban, purge, ticket-panel, ticket-close, payment. Mention the target or supply their numeric ID for member actions. Payment posts the configured link only. No arbitrary code execution or automatic moderation. AI chat output is lowercase and stripped of common markdown syntax. Live API and Discord testing required.
+
+## Prefix commands
+
+Founder-only prefix commands use !. Run !help for syntax. Examples: !ban @user reason, !kick @user reason, !timeout @user 10 reason, !purge 10, !sticky text, !autoresponder trigger | response, !embed body | title, !ticket-panel, !payment. Slash commands remain available and share the same action handler. Prefix replies are public, unlike ephemeral slash replies. +vouch remains public. Message Content intent must be enabled.
