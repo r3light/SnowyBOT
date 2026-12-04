@@ -14,7 +14,7 @@ cp .env.example .env
 bun start
 ```
 
-Edit .env before starting. Set DISCORD_TOKEN, GUILD_ID and FOUNDER_ROLE_ID. OWNER_IDS is a comma-separated list of Discord user IDs; the guild owner also receives the payment response. TICKET_CATEGORY_ID is optional. PAY_URL defaults to example.com. Profile URLs are configured in .env.example. Set SYNC_PROFILE=false after successful profile sync to avoid Discord profile update rate limits. Keep .env private.
+Edit .env before starting. Set DISCORD_TOKEN, GUILD_ID and FOUNDER_ROLE_ID. OWNER_IDS is a legacy setting and is no longer used for mention responses. TICKET_CATEGORY_ID is optional. PAY_URL defaults to example.com. Profile URLs are configured in .env.example. Set SYNC_PROFILE=false after successful profile sync to avoid Discord profile update rate limits. Keep .env private.
 
 The bot leaves every other guild on startup and on joining. Presence updates on member joins/leaves and every minute. Commands are registered only in the configured guild, and global commands on this bot are cleared on startup. The founder role is checked at runtime for every slash command, including for administrators. Public ticket buttons are an intentional exception; ticket owners can close their own tickets.
 
@@ -27,7 +27,7 @@ The bot leaves every other guild on startup and on joining. Presence updates on 
 - /sticky, /unsticky (reposts after member messages)
 - /embed (body required; title, button label, link, image, footer optional; button and link must be supplied together)
 
-All bot messages use Components V2 containers with black accents, not legacy embeds. Normal mentions receive a greeting; configured owners and the guild owner receive a Payment link card with a Pay button. The example payment link is a placeholder, not a payment integration.
+All bot messages use Components V2 containers with black accents, not legacy embeds. Normal mentions receive a greeting; founder mentions invoke Snowy AI. The example payment link is a placeholder, not a payment integration.
 
 Keep snowy.sqlite on persistent storage. Run one instance only. Ticket closure deletes the channel; transcripts are not implemented. Profile updates depend on Discord accepting the remote images and API request. Live Discord integration requires testing with your bot token.
 
@@ -36,3 +36,7 @@ Keep snowy.sqlite on persistent storage. Run one instance only. Ticket closure d
 Set `VOUCH_CHANNEL_ID` to your vouch channel ID to restrict public `+vouch [text]` submissions to that channel and post the sticky on startup. If omitted, the first vouch activates a persistent sticky in its channel. Members can submit their own vouches without the founder role. Snowy posts the author's display name, username, avatar thumbnail and bold +1 vouch followed by their text, then attempts to delete the original command. The sticky is refreshed after member messages. Avoid configuring a separate /sticky in the vouch channel. Manage Messages permission is needed to remove original commands. No automatic or fabricated reviews are generated.
 
 The sticky displays a server-wide total of successfully posted vouches, persisted in snowy.sqlite. Counting starts at zero on upgrade; historical messages are not imported. Keep the database file on persistent host storage. Deleting a vouch message does not decrement the lifetime total. The configured vouch channel refreshes on startup and after member messages; other activated channels refresh on their next member message.
+
+## Snowy AI
+
+Set GROQ_API_KEY in .env. Model: openai/gpt-oss-120b. Mention Snow with a question or action request. Only founder-role members can invoke Groq. Normal members receive a greeting. The current prompt and up to six recent chat turns from that founder in that channel are sent to Groq; history is bounded and kept in RAM. Do not submit secrets or sensitive information. Actions require confirmation within 60 seconds by the same founder, in the same channel, with role and permission rechecks. Supported actions: ban, kick, timeout, untimeout, unban, purge, ticket-panel, ticket-close, payment. Mention the target or supply their numeric ID for member actions. Payment posts the configured link only. No arbitrary code execution or automatic moderation. AI chat output is lowercase and stripped of common markdown syntax. Live API and Discord testing required.
