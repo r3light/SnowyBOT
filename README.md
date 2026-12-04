@@ -30,3 +30,7 @@ The bot leaves every other guild on startup and on joining. Presence updates on 
 All bot messages use Components V2 containers with black accents, not legacy embeds. Normal mentions receive a greeting; configured owners and the guild owner receive a Payment link card with a Pay button. The example payment link is a placeholder, not a payment integration.
 
 Keep snowy.sqlite on persistent storage. Run one instance only. Ticket closure deletes the channel; transcripts are not implemented. Profile updates depend on Discord accepting the remote images and API request. Live Discord integration requires testing with your bot token.
+
+## Vouches
+
+Set `VOUCH_CHANNEL_ID` to your vouch channel ID to restrict public `+vouch [text]` submissions to that channel and post the sticky on startup. If omitted, the first vouch activates a persistent sticky in its channel. Members can submit their own vouches without the founder role. Snowy posts the author's display name, username, avatar thumbnail and bold +1 vouch followed by their text, then attempts to delete the original command. The sticky is refreshed after member messages. Avoid configuring a separate /sticky in the vouch channel. Manage Messages permission is needed to remove original commands. No automatic or fabricated reviews are generated.
