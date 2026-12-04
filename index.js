@@ -69,7 +69,10 @@ client.on(Events.GuildCreate,g=>{if(g.id!==e.GUILD_ID)g.leave().catch(console.er
 client.on(Events.GuildMemberAdd,count);client.on(Events.GuildMemberRemove,count);
 const busy=new Set();
 const vouchHint='use +vouch [text] to vouch us!';
-const escapeText=s=>s.replace(/[\\`*_~|>#\[\]]/g,'\\const busy=new Set();').replace(/\n/g,' ');
+db.run('CREATE TABLE IF NOT EXISTS vouch_counts (guild_id TEXT PRIMARY KEY, total INTEGER NOT NULL DEFAULT 0)');
+const vouchCount=()=>db.query('SELECT total FROM vouch_counts WHERE guild_id=?').get(e.GUILD_ID)?.total||0;
+const incrementVouch=()=>db.run('INSERT INTO vouch_counts (guild_id,total) VALUES (?,1) ON CONFLICT(guild_id) DO UPDATE SET total=total+1',[e.GUILD_ID]);
+const escapeText=s=>s.replace(/[\\`*_~|>#\[\]]/g,ch=>'\\'+ch).replace(/\n/g,' ');
 function vouchCard(m,body){
  return {flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]},components:[{type:17,accent_color:0,components:[{type:9,components:[{type:10,content:'## '+escapeText(m.member?.displayName||m.author.displayName)+' (@'+escapeText(m.author.username)+')'},{type:10,content:'**+1 vouch** '+escapeText(body)}],accessory:{type:11,media:{url:m.author.displayAvatarURL({size:128})}}}]}]};
 }
@@ -83,7 +86,7 @@ function queueVouch(channel,fn){
 async function refreshVouch(channel){
  const old=get('vouch-sticky',channel.id);
  if(old?.last)await channel.messages.delete(old.last).catch(()=>{});
- const sent=await channel.send(card(vouchHint));
+ const sent=await channel.send(card(vouchHint,{footer:'**Total vouches:** '+vouchCount().toLocaleString('en-US')}));
  put('vouch-sticky',channel.id,{last:sent.id});
 }
 client.on(Events.MessageCreate,async m=>{
@@ -95,6 +98,7 @@ client.on(Events.MessageCreate,async m=>{
   await queueVouch(m.channelId,async()=>{
    if(match&&match[1]?.trim()){
     await m.channel.send(vouchCard(m,match[1].trim()));
+    incrementVouch();
     await m.delete().catch(()=>{});
    }
    await refreshVouch(m.channel);
