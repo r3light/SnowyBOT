@@ -6,6 +6,7 @@ export function quotePayment(months){
  const totalCents=Math.round(baseCents*(100-discount)/100);
  return {discount,total:totalCents/100,savings:(baseCents-totalCents)/100};
 }
+const money=n=>String.fromCharCode(36)+n.toFixed(2);
 export async function postPayments(channel,months,{e,card,button}){
  const {total,discount,savings}=quotePayment(months);
  if(!e.INKPAY_API_KEY)throw Error('INKPAY_API_KEY is missing.');
@@ -16,7 +17,8 @@ export async function postPayments(channel,months,{e,card,button}){
   const {invoice}=await res.json();
   const url=new URL(invoice?.checkout_url);
   if(url.protocol!=='https:'||url.username||url.password)throw Error('Invalid checkout URL');
-  await channel.send(card(duration+' of snowy vps — ,{buttons:[button('pay ,url.href)]}));
+  const body=duration+' of snowy vps — '+money(total)+' usd'+(discount?'\n'+discount+'% off — save '+money(savings):'');
+  await channel.send(card(body,{buttons:[button('pay '+money(total),null,url.href)]}));
   return {months,total,failed:false};
  }catch(err){
   console.error('invoice generation failed:',err.name);
@@ -24,107 +26,5 @@ export async function postPayments(channel,months,{e,card,button}){
  }
 }
 export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total ;
-}
-+total.toFixed(2)+' usd'+(discount?'\n'+discount+'% off — save ,{buttons:[button('pay $'+total,null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+savings.toFixed(2):''),{buttons:[button('pay $'+total,null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+total.toFixed(2),null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+total.toFixed(2)+' usd'+(discount?'\n'+discount+'% off — save ,{buttons:[button('pay $'+total,null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+savings.toFixed(2):''),{buttons:[button('pay $'+total,null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+r.total.toFixed(2)+'.';
-}
-+total.toFixed(2)+' usd'+(discount?'\n'+discount+'% off — save ,{buttons:[button('pay $'+total,null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+savings.toFixed(2):''),{buttons:[button('pay $'+total,null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+total.toFixed(2),null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+total.toFixed(2)+' usd'+(discount?'\n'+discount+'% off — save ,{buttons:[button('pay $'+total,null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
-}
-+savings.toFixed(2):''),{buttons:[button('pay $'+total,null,url.href)]}));
-  return {months,total,failed:false};
- }catch(err){
-  console.error('invoice generation failed:',err.name);
-  return {months,total,failed:true};
- }
-}
-export function paymentResult(r){
- return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total $'+r.total+'.';
+ return r.failed?'could not post the checkout link. check the invoice dashboard before retrying.':'posted one checkout link for '+r.months+' month'+(r.months===1?'':'s')+', total '+money(r.total)+'.';
 }
