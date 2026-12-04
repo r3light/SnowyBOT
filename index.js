@@ -1,0 +1,142 @@
+import { Client, GatewayIntentBits as I, Events, ActivityType, ChannelType, PermissionFlagsBits as P, SlashCommandBuilder, MessageFlags } from 'discord.js';
+import { Database } from 'bun:sqlite';
+const e=process.env;
+for(const k of ['DISCORD_TOKEN','GUILD_ID','FOUNDER_ROLE_ID']) if(!e[k]) throw Error('Missing '+k);
+const owners=new Set((e.OWNER_IDS||'').split(',').map(x=>x.trim()));
+const client=new Client({intents:[I.Guilds,I.GuildMembers,I.GuildMessages,I.MessageContent]});
+const db=new Database('snowy.sqlite');
+db.run('CREATE TABLE IF NOT EXISTS kv (kind TEXT, key TEXT, value TEXT, PRIMARY KEY(kind,key))');
+const get=(k,id)=>{const r=db.query('SELECT value FROM kv WHERE kind=? AND key=?').get(k,id);return r?JSON.parse(r.value):null};
+const put=(k,id,v)=>db.run('INSERT OR REPLACE INTO kv VALUES (?,?,?)',[k,id,JSON.stringify(v)]);
+const del=(k,id)=>db.run('DELETE FROM kv WHERE kind=? AND key=?',[k,id]);
+const all=k=>db.query('SELECT key,value FROM kv WHERE kind=?').all(k);
+const safeUrl=u=>{const x=new URL(u);if(!['https:','http:'].includes(x.protocol))throw Error('Invalid URL');return x.href};
+const button=(label,id,url)=>({type:2,style:url?5:2,label,...(url?{url:safeUrl(url)}:{custom_id:id})});
+function card(body,{title,buttons=[],image,footer,privateReply=false}={}){
+ const components=[{type:10,content:(title?'## '+title+'\n':'')+body}];
+ if(image)components.push({type:12,items:[{media:{url:safeUrl(image)}}]});
+ if(footer)components.push({type:14,divider:true},{type:10,content:footer});
+ if(buttons.length)components.push({type:1,components:buttons});
+ return {flags:MessageFlags.IsComponentsV2|(privateReply?MessageFlags.Ephemeral:0),components:[{type:17,accent_color:0,components}],allowedMentions:{parse:[]}};
+}
+const founder=m=>m?.roles?.cache?.has(e.FOUNDER_ROLE_ID)||m?.roles?.includes?.(e.FOUNDER_ROLE_ID);
+const cmd=(n,d)=>new SlashCommandBuilder().setName(n).setDescription(d);
+const str=(c,n,d,r=false,max=1000)=>c.addStringOption(o=>o.setName(n).setDescription(d).setRequired(r).setMaxLength(max));
+const usr=c=>c.addUserOption(o=>o.setName('user').setDescription('Target member').setRequired(true));
+const num=(c,n,min,max)=>c.addIntegerOption(o=>o.setName(n).setDescription(n).setRequired(true).setMinValue(min).setMaxValue(max));
+const commands=[
+ cmd('help','Snowy command list'),
+ str(usr(cmd('ban','Ban a member')),'reason','Reason'),
+ str(usr(cmd('kick','Kick a member')),'reason','Reason'),
+ str(num(usr(cmd('timeout','Timeout a member')),'minutes',1,40320),'reason','Reason'),
+ usr(cmd('untimeout','Remove timeout')),
+ str(cmd('unban','Unban by user ID'),'id','User ID',true,20),
+ num(cmd('purge','Delete recent messages'),'amount',1,100),
+ str(str(cmd('autoresponder','Set an exact-match autoresponder'),'trigger','Trigger',true,100),'response','Response',true),
+ str(cmd('autoresponder-remove','Remove an autoresponder'),'trigger','Trigger',true,100),
+ cmd('autoresponder-list','List autoresponders'),
+ str(cmd('sticky','Set sticky in this channel'),'body','Message',true),
+ cmd('unsticky','Remove sticky'),
+ cmd('ticket-panel','Post a public ticket panel'),
+ cmd('ticket-close','Close current ticket'),
+ str(str(str(str(str(str(cmd('embed','Create a Components V2 message'),'body','Message body',true,3500),'title','Optional title',false,200),'button','Button label',false,80),'link','Button URL',false,500),'image','Image URL',false,500),'footer','Footer',false,200),
+ cmd('ping','Check latency')
+];
+function count(){const g=client.guilds.cache.get(e.GUILD_ID);if(g)client.user.setActivity(g.memberCount+' members in Snowy',{type:ActivityType.Watching});}
+async function profile(){
+ if(e.SYNC_PROFILE!=='true')return;
+ const patch={};
+ for(const [key,url] of [['avatar',e.AVATAR_URL],['banner',e.BANNER_URL]])if(url){
+  const r=await fetch(safeUrl(url));if(!r.ok)throw Error('Profile download failed');
+  const b=Buffer.from(await r.arrayBuffer());if(b.length>10*1024*1024)throw Error('Image too large');
+  const mime=r.headers.get('content-type')?.split(';')[0];if(!['image/png','image/jpeg','image/gif','image/webp'].includes(mime))throw Error('Invalid image type');
+  patch[key]='data:'+mime+';base64,'+b.toString('base64');
+ }
+ if(Object.keys(patch).length)await client.rest.patch('/users/@me',{body:patch});
+}
+client.once(Events.ClientReady,async()=>{
+ for(const g of client.guilds.cache.values())if(g.id!==e.GUILD_ID)await g.leave().catch(console.error);
+ const g=client.guilds.cache.get(e.GUILD_ID);if(!g){console.error('Snowy guild not found');return;}
+ await client.application.commands.set([]);
+ await g.commands.set(commands.map(c=>c.toJSON()));
+ if(g.members.me?.nickname!=='Snow')await g.members.me?.setNickname('Snow').catch(console.error);
+ count();setInterval(count,60000);
+ await profile().catch(console.error);
+ console.log('Snowy online');
+});
+client.on(Events.GuildCreate,g=>{if(g.id!==e.GUILD_ID)g.leave().catch(console.error);else count()});
+client.on(Events.GuildMemberAdd,count);client.on(Events.GuildMemberRemove,count);
+const busy=new Set();
+client.on(Events.MessageCreate,async m=>{
+ if(m.author.bot||m.guildId!==e.GUILD_ID)return;
+ try{
+ if(m.mentions.users.has(client.user.id)){
+ const owner=owners.has(m.author.id)||m.author.id===m.guild.ownerId;
+ await m.reply(owner?card('Payment link',{buttons:[button('Pay',null,e.PAY_URL||'https://example.com')]}):card('Hello! I’m Snowy.'));
+ }else{const r=get('auto',m.content.trim().toLowerCase());if(r)await m.reply(card(r));}
+ const s=get('sticky',m.channelId);if(!s||busy.has(m.channelId))return;
+ busy.add(m.channelId);
+ try{if(s.last)await m.channel.messages.delete(s.last).catch(()=>{});const sent=await m.channel.send(card(s.body));put('sticky',m.channelId,{body:s.body,last:sent.id});}finally{busy.delete(m.channelId);}
+ }catch(err){console.error(err);}
+});
+const locks=new Set();
+client.on(Events.InteractionCreate,async i=>{
+ if(i.guildId!==e.GUILD_ID)return;
+ const reply=(body,opts={})=>i.editReply(card(body,opts));
+ try{
+ if(i.isButton()){
+  if(!['ticket-open','ticket-close'].includes(i.customId))return;
+  await i.deferReply({flags:MessageFlags.Ephemeral});
+  if(i.customId==='ticket-open'){
+   if(locks.has(i.user.id))return reply('Ticket is being created.');
+   locks.add(i.user.id);
+   try{
+    const existing=all('ticket').find(r=>JSON.parse(r.value)===i.user.id&&i.guild.channels.cache.has(r.key));
+    if(existing)return reply('Your ticket: <#'+existing.key+'>');
+    const ch=await i.guild.channels.create({name:'ticket-'+i.user.id, type:ChannelType.GuildText,...(e.TICKET_CATEGORY_ID?{parent:e.TICKET_CATEGORY_ID}:{}),permissionOverwrites:[{id:i.guild.id,deny:[P.ViewChannel]},{id:i.user.id,allow:[P.ViewChannel,P.SendMessages,P.ReadMessageHistory]},{id:e.FOUNDER_ROLE_ID,allow:[P.ViewChannel,P.SendMessages,P.ReadMessageHistory]},{id:client.user.id,allow:[P.ViewChannel,P.SendMessages,P.ReadMessageHistory]}]});
+    put('ticket',ch.id,i.user.id);
+    await ch.send(card('Describe your issue here.',{title:'Snowy Support',buttons:[button('Close ticket','ticket-close')]}));
+    return reply('Ticket opened: <#'+ch.id+'>');
+   }finally{locks.delete(i.user.id);}
+  }
+  if(!get('ticket',i.channelId)||(!founder(i.member)&&get('ticket',i.channelId)!==i.user.id))return reply('Not authorized.');
+  await reply('Closing ticket.');await i.channel.delete();del('ticket',i.channelId);return;
+ }
+ if(!i.isChatInputCommand())return;
+ if(!founder(i.member))return i.reply(card('Founder role required.',{privateReply:true}));
+ await i.deferReply({flags:MessageFlags.Ephemeral});
+ const o=i.options,s=n=>o.getString(n),n=i.commandName;
+ if(n==='help')return reply(commands.map(c=>'/'+c.name+' — '+c.description).join('\n'),{title:'Snowy commands'});
+ if(n==='ping')return reply('Gateway: '+client.ws.ping+' ms');
+ if(n==='embed'){
+  if(Boolean(s('button'))!==Boolean(s('link')))return reply('Provide both button label and URL.');
+  await i.channel.send(card(s('body'),{title:s('title'),footer:s('footer'),image:s('image'),buttons:s('link')?[button(s('button'),null,s('link'))]:[]}));return reply('Message published.');
+ }
+ if(n==='autoresponder'){put('auto',s('trigger').trim().toLowerCase(),s('response'));return reply('Autoresponder saved.');}
+ if(n==='autoresponder-remove'){del('auto',s('trigger').trim().toLowerCase());return reply('Removed.');}
+ if(n==='autoresponder-list')return reply(all('auto').map(r=>r.key).join('\n').slice(0,3500)||'No autoresponders.');
+ if(n==='sticky'||n==='unsticky'){
+  const old=get('sticky',i.channelId);if(old?.last)await i.channel.messages.delete(old.last).catch(()=>{});
+  del('sticky',i.channelId);
+  if(n==='sticky'){const msg=await i.channel.send(card(s('body')));put('sticky',i.channelId,{body:s('body'),last:msg.id});}
+  return reply(n==='sticky'?'Sticky saved.':'Sticky removed.');
+ }
+ if(n==='ticket-panel'){await i.channel.send(card('Need help? Open a private ticket.',{title:'Snowy Support',buttons:[button('Open ticket','ticket-open')]}));return reply('Panel posted.');}
+ if(n==='ticket-close'){if(!get('ticket',i.channelId))return reply('Not a ticket.');await reply('Closing ticket.');await i.channel.delete();del('ticket',i.channelId);return;}
+ if(n==='purge'){const removed=await i.channel.bulkDelete(o.getInteger('amount'),true);return reply('Deleted '+removed.size+' messages.');}
+ if(n==='unban'){await i.guild.members.unban(s('id'));return reply('Unbanned.');}
+ const u=o.getUser('user');const m=await i.guild.members.fetch(u.id).catch(()=>null);
+ if(!m||m.id===i.guild.ownerId||m.id===client.user.id||m.id===i.user.id)return reply('Invalid target.');
+ const actor=await i.guild.members.fetch(i.user.id);
+ if(actor.id!==i.guild.ownerId&&actor.roles.highest.comparePositionTo(m.roles.highest)<=0)return reply('Target role is too high.');
+ const reason=s('reason')||'Snowy moderation by '+i.user.id;
+ if(n==='ban')await m.ban({reason});
+ else if(n==='kick')await m.kick(reason);
+ else if(n==='timeout')await m.timeout(o.getInteger('minutes')*60000,reason);
+ else if(n==='untimeout')await m.timeout(null,reason);
+ else return reply('Unknown command.');
+ return reply('Moderation action completed.');
+ }catch(err){console.error(err);const payload=card('Action failed. Check permissions, input and bot logs.',{privateReply:true});if(i.deferred||i.replied)await i.editReply(payload).catch(()=>{});else await i.reply(payload).catch(()=>{});}
+});
+client.on(Events.Error,console.error);
+client.login(e.DISCORD_TOKEN);
