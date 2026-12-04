@@ -1,5 +1,6 @@
 import { Client, GatewayIntentBits as I, Events, ActivityType, ChannelType, PermissionFlagsBits as P, SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { Database } from 'bun:sqlite';
+import { createSnowyAI } from './ai.js';
 const e=process.env;
 for(const k of ['DISCORD_TOKEN','GUILD_ID','FOUNDER_ROLE_ID']) if(!e[k]) throw Error('Missing '+k);
 const owners=new Set((e.OWNER_IDS||'').split(',').map(x=>x.trim()));
@@ -89,6 +90,7 @@ async function refreshVouch(channel){
  const sent=await channel.send(card(vouchHint,{footer:'**Total vouches:** '+vouchCount().toLocaleString('en-US')}));
  put('vouch-sticky',channel.id,{last:sent.id});
 }
+const ai=createSnowyAI({client,e,card,button,founder,get,del,vouchCount});
 client.on(Events.MessageCreate,async m=>{
  if(m.author.bot||m.guildId!==e.GUILD_ID)return;
  try{
@@ -106,8 +108,7 @@ client.on(Events.MessageCreate,async m=>{
   if(match)return;
  }
  if(m.mentions.users.has(client.user.id)){
- const owner=owners.has(m.author.id)||m.author.id===m.guild.ownerId;
- await m.reply(owner?card('Payment link',{buttons:[button('Pay',null,e.PAY_URL||'https://example.com')]}):card('Hello! I’m Snowy.'));
+ await ai.mention(m);
  }else{const r=get('auto',m.content.trim().toLowerCase());if(r)await m.reply(card(r));}
  const s=get('sticky',m.channelId);if(!s||busy.has(m.channelId))return;
  busy.add(m.channelId);
@@ -120,6 +121,7 @@ client.on(Events.InteractionCreate,async i=>{
  const reply=(body,opts={})=>i.editReply(card(body,opts));
  try{
  if(i.isButton()){
+  if(/^ai-(confirm|cancel):/.test(i.customId))return await ai.interaction(i);
   if(!['ticket-open','ticket-close'].includes(i.customId))return;
   await i.deferReply({flags:MessageFlags.Ephemeral});
   if(i.customId==='ticket-open'){
