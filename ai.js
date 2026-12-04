@@ -1,4 +1,4 @@
-import { postPayments,paymentResult } from './payments.js';
+import { postPayments,paymentResult,quotePayment,MAX_MONTHS } from './payments.js';
 import { PermissionFlagsBits as P } from 'discord.js';
 import { randomUUID } from 'node:crypto';
 export function createSnowyAI({client,e,card,button,founder,get,del,vouchCount}){
@@ -32,7 +32,7 @@ export function createSnowyAI({client,e,card,button,founder,get,del,vouchCount})
    const prompt=m.content.replace(new RegExp('<@!?'+client.user.id+'>','g'),'').trim();
    if(!prompt)return send(m,'hey, i’m snowy. what can i help with?');
    const previous=history.get(key)||[];
-   const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+e.GROQ_API_KEY,'Content-Type':'application/json'},signal:AbortSignal.timeout(25000),body:JSON.stringify({model:'openai/gpt-oss-120b',temperature:0.2,max_completion_tokens:1500,response_format:{type:'json_object'},messages:[{role:'system',content:'You are snowy, a helpful Discord admin assistant. Always use lowercase plain text, no markdown. Return JSON with reply, action, target, reason, amount. action must be chat or one of '+actions.join(', ')+'. Only propose an action when the current user explicitly requests it. Never invent IDs. For member actions require an explicit Discord user mention or numeric ID in the current request. amount is minutes for timeout (1 to 40320), or message count for purge (1 to 100). Ask for missing details. Payment means generating one combined invoice at $5 per month; amount is the requested number of months (1 to 12), default 1. Never collect payment details. Never claim actions have happened. Do not request secrets or private data. For ordinary conversation use action chat.'},...previous,{role:'user',content:prompt}]})});
+   const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+e.GROQ_API_KEY,'Content-Type':'application/json'},signal:AbortSignal.timeout(25000),body:JSON.stringify({model:'openai/gpt-oss-120b',temperature:0.2,max_completion_tokens:1500,response_format:{type:'json_object'},messages:[{role:'system',content:'You are snowy, a helpful Discord admin assistant. Always use lowercase plain text, no markdown. Return JSON with reply, action, target, reason, amount. action must be chat or one of '+actions.join(', ')+'. Only propose an action when the current user explicitly requests it. Never invent IDs. For member actions require an explicit Discord user mention or numeric ID in the current request. amount is minutes for timeout (1 to 40320), or message count for purge (1 to 100). Ask for missing details. Payment means generating one combined invoice at $5 per month before discounts: 5–9 months 20% off, 10–23 months 25% off, 24+ months 30% off; amount is the requested number of months (1 to 120), default 1. Convert years to months. Never collect payment details. Never claim actions have happened. Do not request secrets or private data. For ordinary conversation use action chat.'},...previous,{role:'user',content:prompt}]})});
    if(!response.ok)throw Error('groq request failed: '+response.status);
    const data=await response.json();
    const a=JSON.parse(data.choices[0].message.content);
@@ -44,13 +44,13 @@ export function createSnowyAI({client,e,card,button,founder,get,del,vouchCount})
    }
    if(['ban','kick','timeout','untimeout','unban'].includes(a.action)&&(!validId(a.target)||!prompt.includes(a.target)))return send(m,'please mention the target member or provide their user id.');
    if(['timeout','purge'].includes(a.action)&&(!Number.isInteger(a.amount)||a.amount<1||a.amount>(a.action==='timeout'?40320:100)))return send(m,'please provide a valid amount.');
-   if(a.action==='payment'){a.amount=a.amount??1;if(!Number.isInteger(a.amount)||a.amount<1||a.amount>12)return send(m,'choose 1 to 12 months.');}
+   if(a.action==='payment'){a.amount=a.amount??1;if(!Number.isInteger(a.amount)||a.amount<1||a.amount>MAX_MONTHS)return send(m,'choose 1 to '+MAX_MONTHS+' months.');}
    a.reason=String(a.reason||'requested via snowy').slice(0,300);
    await authorize(m.guild,m.author.id,m.channel,a);
    if(a.action==='ticket-close'&&!get('ticket',m.channelId))return send(m,'this is not a ticket.');
    const id=randomUUID();
    const summary=a.action==='payment'
-    ? 'generate one invoice for '+a.amount+' month(s), total $'+(a.amount*5)+' in this channel'
+    ? 'generate one invoice for '+a.amount+' month(s), total $'+quotePayment(a.amount).total.toFixed(2)+' in this channel'
     : a.action+(a.target?' user '+a.target:'')+(['timeout','purge'].includes(a.action)?' amount '+a.amount:'')+' in this channel';
    pending.set(id,{a,user:m.author.id,guild:m.guildId,channel:m.channelId,expires:Date.now()+60000});
    setTimeout(()=>pending.delete(id),60000);
