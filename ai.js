@@ -49,7 +49,9 @@ export function createSnowyAI({client,e,card,button,founder,get,del,vouchCount})
    await authorize(m.guild,m.author.id,m.channel,a);
    if(a.action==='ticket-close'&&!get('ticket',m.channelId))return send(m,'this is not a ticket.');
    const id=randomUUID();
-   const summary=(a.action==='payment'?'generate '+a.amount+' separate $5 invoices, total (a.target?' user '+a.target:'')+(['timeout','purge'].includes(a.action)?' amount '+a.amount:'')+' in this channel';
+   const summary=a.action==='payment'
+    ? 'generate '+a.amount+' separate $5 invoices, total $'+(a.amount*5)+' in this channel'
+    : a.action+(a.target?' user '+a.target:'')+(['timeout','purge'].includes(a.action)?' amount '+a.amount:'')+' in this channel';
    pending.set(id,{a,user:m.author.id,guild:m.guildId,channel:m.channelId,expires:Date.now()+60000});
    setTimeout(()=>pending.delete(id),60000);
    await m.reply(card(plain('confirm '+summary+'?'),{buttons:[button('confirm','ai-confirm:'+id),button('cancel','ai-cancel:'+id)]}));
