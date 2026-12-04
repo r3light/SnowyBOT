@@ -1,0 +1,32 @@
+# SnowyBOT
+
+Snow is a single-server Discord bot that identifies itself as Snowy. Bun + Discord.js + persistent Bun SQLite.
+
+## Setup
+
+1. Create a bot in the Discord Developer Portal. Set its username to Snow, enable Public Bot, Server Members Intent and Message Content Intent.
+2. Install it in your Snowy server using the bot and applications.commands scopes. Grant Manage Channels, Manage Messages, Manage Nicknames, Ban Members, Kick Members, Moderate Members, View Channel, Send Messages and Read Message History. Put the bot role above members it should moderate.
+3. Run:
+
+```sh
+bun install
+cp .env.example .env
+bun start
+```
+
+Edit .env before starting. Set DISCORD_TOKEN, GUILD_ID and FOUNDER_ROLE_ID. OWNER_IDS is a comma-separated list of Discord user IDs; the guild owner also receives the payment response. TICKET_CATEGORY_ID is optional. PAY_URL defaults to example.com. Profile URLs are configured in .env.example. Set SYNC_PROFILE=false after successful profile sync to avoid Discord profile update rate limits. Keep .env private.
+
+The bot leaves every other guild on startup and on joining. Presence updates on member joins/leaves and every minute. Commands are registered only in the configured guild, and global commands on this bot are cleared on startup. The founder role is checked at runtime for every slash command, including for administrators. Public ticket buttons are an intentional exception; ticket owners can close their own tickets.
+
+## Commands
+
+- /help, /ping
+- /ban, /kick, /timeout, /untimeout, /unban, /purge
+- /ticket-panel, /ticket-close
+- /autoresponder, /autoresponder-remove, /autoresponder-list (case-insensitive exact match)
+- /sticky, /unsticky (reposts after member messages)
+- /embed (body required; title, button label, link, image, footer optional; button and link must be supplied together)
+
+All bot messages use Components V2 containers with black accents, not legacy embeds. Normal mentions receive a greeting; configured owners and the guild owner receive a Payment link card with a Pay button. The example payment link is a placeholder, not a payment integration.
+
+Keep snowy.sqlite on persistent storage. Run one instance only. Ticket closure deletes the channel; transcripts are not implemented. Profile updates depend on Discord accepting the remote images and API request. Live Discord integration requires testing with your bot token.
