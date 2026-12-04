@@ -42,7 +42,7 @@ const commands=[
  cmd('ticket-panel','Post a public ticket panel'),
  cmd('ticket-close','Close current ticket'),
  str(str(str(str(str(str(cmd('embed','Create a Components V2 message'),'body','Message body',true,3500),'title','Optional title',false,200),'button','Button label',false,80),'link','Button URL',false,500),'image','Image URL',false,500),'footer','Footer',false,200),
- cmd('payment','Generate one-month checkout links').addIntegerOption(o=>o.setName('months').setDescription('Number of separate monthly invoices').setMinValue(1).setMaxValue(12)),
+ cmd('payment','Generate a combined checkout link').addIntegerOption(o=>o.setName('months').setDescription('Number of months to purchase').setMinValue(1).setMaxValue(12)),
  cmd('ping','Check latency')
 ];
 function count(){const g=client.guilds.cache.get(e.GUILD_ID);if(g)client.user.setActivity(g.memberCount+' members in Snowy',{type:ActivityType.Watching});}
