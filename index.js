@@ -61,15 +61,46 @@ client.once(Events.ClientReady,async()=>{
  await g.commands.set(commands.map(c=>c.toJSON()));
  if(g.members.me?.nickname!=='Snow')await g.members.me?.setNickname('Snow').catch(console.error);
  count();setInterval(count,60000);
+ if(e.VOUCH_CHANNEL_ID){const ch=await g.channels.fetch(e.VOUCH_CHANNEL_ID).catch(()=>null);if(ch?.isTextBased())await queueVouch(ch.id,()=>refreshVouch(ch)).catch(console.error);}
  await profile().catch(console.error);
  console.log('Snowy online');
 });
 client.on(Events.GuildCreate,g=>{if(g.id!==e.GUILD_ID)g.leave().catch(console.error);else count()});
 client.on(Events.GuildMemberAdd,count);client.on(Events.GuildMemberRemove,count);
 const busy=new Set();
+const vouchHint='use +vouch [text] to vouch us!';
+const escapeText=s=>s.replace(/[\\`*_~|>#\[\]]/g,'\\const busy=new Set();').replace(/\n/g,' ');
+function vouchCard(m,body){
+ return {flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]},components:[{type:17,accent_color:0,components:[{type:9,components:[{type:10,content:'## '+escapeText(m.member?.displayName||m.author.displayName)+' (@'+escapeText(m.author.username)+')'},{type:10,content:'**+1 vouch** '+escapeText(body)}],accessory:{type:11,media:{url:m.author.displayAvatarURL({size:128})}}}]}]};
+}
+const vouchQueue=new Map();
+function queueVouch(channel,fn){
+ const prev=vouchQueue.get(channel)||Promise.resolve();
+ const next=prev.catch(()=>{}).then(fn);
+ vouchQueue.set(channel,next);
+ return next.finally(()=>{if(vouchQueue.get(channel)===next)vouchQueue.delete(channel);});
+}
+async function refreshVouch(channel){
+ const old=get('vouch-sticky',channel.id);
+ if(old?.last)await channel.messages.delete(old.last).catch(()=>{});
+ const sent=await channel.send(card(vouchHint));
+ put('vouch-sticky',channel.id,{last:sent.id});
+}
 client.on(Events.MessageCreate,async m=>{
  if(m.author.bot||m.guildId!==e.GUILD_ID)return;
  try{
+ const match=m.content.match(/^\+vouch(?:\s+([\s\S]*))?$/i);
+ if(e.VOUCH_CHANNEL_ID&&m.channelId!==e.VOUCH_CHANNEL_ID&&match)return;
+ if(match||m.channelId===e.VOUCH_CHANNEL_ID||get('vouch-sticky',m.channelId)){
+  await queueVouch(m.channelId,async()=>{
+   if(match&&match[1]?.trim()){
+    await m.channel.send(vouchCard(m,match[1].trim()));
+    await m.delete().catch(()=>{});
+   }
+   await refreshVouch(m.channel);
+  });
+  if(match)return;
+ }
  if(m.mentions.users.has(client.user.id)){
  const owner=owners.has(m.author.id)||m.author.id===m.guild.ownerId;
  await m.reply(owner?card('Payment link',{buttons:[button('Pay',null,e.PAY_URL||'https://example.com')]}):card('Hello! I’m Snowy.'));
