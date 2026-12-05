@@ -236,17 +236,3 @@ client.on(Events.Error,console.error);
 client.login(e.DISCORD_TOKEN);
 
 startStore();
-
-// HTTP health endpoint for the hosting proxy.
-if (e.SERVER_PORT) {
-  const server = Bun.serve({
-    hostname: '0.0.0.0',
-    port: Number(e.SERVER_PORT),
-    fetch(req) {
-      const path = new URL(req.url).pathname;
-      if (path === '/' || path === '/health') return Response.json({service:'Snowy', online:true, discordReady:client.isReady()});
-      return new Response('Not found', {status:404});
-    }
-  });
-  console.log('Snowy HTTP server listening on port '+server.port);
-}
