@@ -1,1 +1,1 @@
-export const API = ''; // Set to your public HTTPS storefront API URL.
+export const API = 'https://b3k2kzv3jo.apps.bot-hosting.cloud';
