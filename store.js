@@ -15,7 +15,9 @@ export function startStore(){
  if(r.method==='OPTIONS')return new Response(null,{status:204,headers});
  const path=new URL(r.url).pathname;
  try{
- if(path==='/'&&r.method==='GET')return json({name:'Snowy',online:true});
+ if(r.method==='GET'&&path==='/healthz')return json({name:'Snowy',online:true});
+ if(r.method==='GET'&&path==='/')return new Response(Bun.file(new URL('./index.html',import.meta.url)),{headers:{'Content-Type':'text/html; charset=utf-8'}});
+ if(r.method==='GET'&&path==='/config.js')return new Response('export const API = location.origin;', {headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}});
  if(path==='/products'&&r.method==='GET')return json(products());
  if(path==='/admin/products'){
  if(!auth(r))return json({error:'Unauthorized'},401);
