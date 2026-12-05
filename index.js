@@ -1,3 +1,4 @@
+import {startStore} from './store.js';
 import { Client, GatewayIntentBits as I, Events, ActivityType, ChannelType, PermissionFlagsBits as P, SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { Database } from 'bun:sqlite';
 import { createSnowyAI } from './ai.js';
@@ -233,3 +234,5 @@ client.on(Events.InteractionCreate,async i=>{
 });
 client.on(Events.Error,console.error);
 client.login(e.DISCORD_TOKEN);
+
+startStore();
