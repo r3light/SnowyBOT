@@ -27,8 +27,8 @@ export function startStore(){
  if(path==='/checkout'&&r.method==='POST'){
  if(Date.now()-windowStart>60000){windowStart=Date.now();count=0}if(++count>30)return json({error:'Too many requests'},429);
  if(!e.INKPAY_API_KEY)return json({error:'Checkout is not configured'},503);
- const {id}=await r.json();const p=products().find(x=>x.id===id);if(!p)return json({error:'Product not found'},404);
- const res=await fetch('https://pay.inknetworks.site/v1/invoices',{method:'POST',headers:{Authorization:'Bearer '+e.INKPAY_API_KEY,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),body:JSON.stringify({amount_usd:p.cents/100,description:p.name,theme:{preset:'midnight',mode:'dark',accent_color:'#0284c7',brand_name:'Snowy',badge:'VPS'}})});
+ const {id,months=1,ticketConfirmed}=await r.json();if(ticketConfirmed!==true)return json({error:'Confirm your Discord ticket first'},400);if(!Number.isInteger(months)||months<1||months>120)return json({error:'Choose 1 to 120 months'},400);const p=products().find(x=>x.id===id);if(!p)return json({error:'Product not found'},404);
+ const res=await fetch('https://pay.inknetworks.site/v1/invoices',{method:'POST',headers:{Authorization:'Bearer '+e.INKPAY_API_KEY,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),body:JSON.stringify({amount_usd:Math.round(p.cents*months*(100-(p.id==='vps'?(months>=24?30:months>=10?25:months>=5?20:0):0))/100)/100,description:p.name+' — '+months+' month(s)',theme:{preset:'midnight',mode:'dark',accent_color:'#0284c7',brand_name:'Snowy',badge:'VPS'}})});
  if(!res.ok)return json({error:'Payment provider unavailable'},502);
  const {invoice}=await res.json();const url=new URL(invoice.checkout_url);if(url.protocol!=='https:'||url.username||url.password)throw Error('Invalid URL');return json({url:url.href});
  }
